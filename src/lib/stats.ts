@@ -16,7 +16,7 @@ import type {
 import { formatCustomStat, formatNumber, humanize } from './format';
 
 const CATEGORY_LABELS: Record<string, string> = {
-  'minecraft:custom': 'Custom',
+  'minecraft:custom': 'General',
   'minecraft:mined': 'Mined',
   'minecraft:crafted': 'Crafted',
   'minecraft:used': 'Used',
@@ -54,7 +54,7 @@ export function buildCategoryIndex(players: Player[]): {
     }
   }
   const categories = Object.keys(statsByCategory)
-    .sort()
+    .sort(compareCategories)
     .map(id => ({ id, label: CATEGORY_LABELS[id] || humanize(id) }));
   return { categories, statsByCategory };
 }
@@ -79,18 +79,26 @@ export interface FeaturedContext {
   minedBlockIds: Set<string>;
 }
 
+export const BOARD_GROUPS = ['Building', 'Survival', 'Travel'] as const;
+export type BoardGroup = (typeof BOARD_GROUPS)[number];
+
 /** A single declarative definition of a featured board, used to compute both
  *  the current value and the previous-snapshot value from the same logic. */
 export interface FeaturedBoardDef {
   title: string;
+  group: BoardGroup;
+  /** Set when the board shows a single statistic that has its own ranking. */
+  statId?: string;
   getValue: (stats: StatsByCategoryValues, ctx: FeaturedContext) => number;
   format: (value: number) => string;
 }
 
 /** A board backed by a single `minecraft:custom` stat, formatted per its unit. */
-function customBoard(title: string, statId: string): FeaturedBoardDef {
+function customBoard(group: BoardGroup, title: string, statId: string): FeaturedBoardDef {
   return {
     title,
+    group,
+    statId,
     getValue: stats => stats['minecraft:custom']?.[statId] || 0,
     format: value => formatCustomStat(statId, value),
   };
@@ -99,20 +107,31 @@ function customBoard(title: string, statId: string): FeaturedBoardDef {
 /** The featured boards, defined once. buildFeatured and the snapshot
  *  comparison in FeaturedBoards both derive from these descriptors. */
 export const FEATURED_BOARDS: FeaturedBoardDef[] = [
-  { title: 'Blocks broken', getValue: stats => sumStats(stats['minecraft:mined']), format: formatNumber },
+  {
+    title: 'Blocks broken',
+    group: 'Building',
+    getValue: stats => sumStats(stats['minecraft:mined']),
+    format: formatNumber,
+  },
   {
     title: 'Blocks placed',
+    group: 'Building',
     getValue: (stats, ctx) => sumStats(stats['minecraft:used'], id => ctx.minedBlockIds.has(id)),
     format: formatNumber,
   },
-  { title: 'Mob kills', getValue: stats => sumStats(stats['minecraft:killed']), format: formatNumber },
-  customBoard('Damage taken', 'minecraft:damage_taken'),
-  customBoard('Deaths', 'minecraft:deaths'),
-  customBoard('Walked', 'minecraft:walk_one_cm'),
-  customBoard('Sprinted', 'minecraft:sprint_one_cm'),
-  customBoard('Distance by boat', 'minecraft:boat_one_cm'),
-  customBoard('Flown', 'minecraft:aviate_one_cm'),
-  customBoard('Chests opened', 'minecraft:open_chest'),
+  customBoard('Building', 'Chests opened', 'minecraft:open_chest'),
+  {
+    title: 'Mob kills',
+    group: 'Survival',
+    getValue: stats => sumStats(stats['minecraft:killed']),
+    format: formatNumber,
+  },
+  customBoard('Survival', 'Damage taken', 'minecraft:damage_taken'),
+  customBoard('Survival', 'Deaths', 'minecraft:deaths'),
+  customBoard('Travel', 'Walked', 'minecraft:walk_one_cm'),
+  customBoard('Travel', 'Sprinted', 'minecraft:sprint_one_cm'),
+  customBoard('Travel', 'Flown', 'minecraft:aviate_one_cm'),
+  customBoard('Travel', 'By boat', 'minecraft:boat_one_cm'),
 ];
 
 /** Compute the shared context the featured boards need (e.g. the set of block

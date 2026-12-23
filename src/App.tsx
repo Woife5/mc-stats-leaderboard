@@ -1,100 +1,115 @@
-import { useEffect, useMemo, useState } from 'react';
-import Controls from './components/Controls';
 import FeaturedBoards from './components/FeaturedBoards';
-import Leaderboard from './components/Leaderboard';
+import { HistoryPopoverProvider } from './components/HistoryPopover';
 import PlayerDetail from './components/PlayerDetail';
 import PlayersList from './components/PlayersList';
-import { HistoryPopoverProvider } from './components/HistoryPopover';
+import Rankings from './components/Rankings';
+import { useHashRoute, type Tab } from './hooks/useHashRoute';
 import { useStatHistory } from './hooks/useStatHistory';
 import { useStats } from './hooks/useStats';
-import type { Player } from './types';
+import { formatDateKey } from './lib/format';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'highlights', label: 'Highlights' },
+  { id: 'rankings', label: 'Rankings' },
+  { id: 'players', label: 'Players' },
+];
 
 export default function App() {
   const { players, categories, statsByCategory, featured, playerCount, loading, error } = useStats();
-
-  const [category, setCategory] = useState('');
-  const [stat, setStat] = useState('');
-  const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
+  const [route, navigate] = useHashRoute();
   const hasData = !loading && !error && playerCount > 0;
   const { history, previous } = useStatHistory(players, hasData);
-  const noData = !loading && !error && playerCount === 0;
-
-  // Pick sensible defaults once data arrives: custom category + play_time stat.
-  useEffect(() => {
-    if (!categories.length) return;
-    const defaultCategory = categories.some(c => c.id === 'minecraft:custom') ? 'minecraft:custom' : categories[0].id;
-    setCategory(defaultCategory);
-  }, [categories]);
-
-  useEffect(() => {
-    if (!category) return;
-    const stats = [...(statsByCategory[category] || [])].sort();
-    if (!stats.length) {
-      setStat('');
-      return;
-    }
-    setStat(stats.includes('minecraft:play_time') ? 'minecraft:play_time' : stats[0]);
-  }, [category, statsByCategory]);
-
-  const selectedPlayer: Player | null = useMemo(
-    () => players.find(p => p.uuid === selectedUuid) ?? null,
-    [players, selectedUuid],
-  );
+  const selectedPlayer = players.find(p => p.uuid === route.uuid);
+  const shared = { players, history, previous, navigate };
 
   return (
-    <main className="max-w-[1400px] mx-auto p-6">
-      <header className="flex justify-between gap-4 items-end mb-[18px] max-[900px]:flex-col max-[900px]:items-start">
-        <div>
-          <p className="text-muted">Self-hosted Minecraft stats</p>
-          <h1 className="my-1 text-4xl font-bold">Leaderboard</h1>
-          <p className="text-muted">Browse player stats, leaderboards, and per-player details.</p>
-        </div>
-        <div className="bg-panel/90 border border-border rounded-2xl p-4 backdrop-blur-md">
-          <span>Players</span>
-          <strong className="block text-2xl">{loading ? '—' : playerCount}</strong>
-        </div>
-      </header>
-
-      {error && (
-        <div className="p-[18px] border border-dashed border-border rounded-2xl text-muted">{error}</div>
-      )}
-
-      {loading && (
-        <div className="p-[18px] border border-dashed border-border rounded-2xl text-muted">Loading stats…</div>
-      )}
-
-      {noData && (
-        <div className="p-[18px] border border-dashed border-border rounded-2xl text-muted">
-          Bind-mount the server's world stats directory at /public/stats to populate this dashboard.
-        </div>
-      )}
-
-      {hasData && (
-        <HistoryPopoverProvider>
-          <FeaturedBoards boards={featured} players={players} history={history} previous={previous} />
-          <Controls
-            categories={categories}
-            statsByCategory={statsByCategory}
-            category={category}
-            stat={stat}
-            onCategoryChange={setCategory}
-            onStatChange={setStat}
-          />
-          <section className="grid grid-cols-[2fr_1fr] gap-4 max-[900px]:grid-cols-1">
-            <Leaderboard
-              players={players}
-              category={category}
-              stat={stat}
-              history={history}
-              previous={previous}
-            />
-            <PlayersList players={players} history={history} previous={previous} onSelect={setSelectedUuid} />
-          </section>
-          <div className="mt-4">
-            <PlayerDetail player={selectedPlayer} history={history} previous={previous} />
+    <>
+      <div className="sticky top-0 z-20" style={{ viewTransitionName: 'site-header' }}>
+        <header className="bg-accent text-bg">
+          <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-10 px-4 sm:px-8">
+            <h1 className="font-pixel text-lg max-sm:pt-3">Leaderboard</h1>
+            <nav aria-label="Sections" className="-mx-3 flex max-sm:w-full">
+              {TABS.map(tab => {
+                const active = route.tab === tab.id;
+                return (
+                  <a
+                    key={tab.id}
+                    href={`#${tab.id}`}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={e => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      navigate({ tab: tab.id });
+                    }}
+                    className="relative flex min-h-12 items-center px-3 font-semibold outline-bg -outline-offset-4 sm:min-h-14"
+                  >
+                    {tab.label}
+                    {active ? (
+                      <span
+                        className="absolute inset-x-3 bottom-1.5 h-1 bg-bg sm:bottom-2.5"
+                        style={{ viewTransitionName: 'nav-marker' }}
+                      />
+                    ) : null}
+                  </a>
+                );
+              })}
+            </nav>
           </div>
-        </HistoryPopoverProvider>
-      )}
-    </main>
+        </header>
+        <div className="grass-edge" aria-hidden="true" />
+      </div>
+
+      <main className="mx-auto max-w-[1280px] px-4 pt-8 pb-20 sm:px-8 sm:pt-10">
+        {error && <p className="text-danger">{error}</p>}
+
+        {loading && (
+          <div role="status" className="flex flex-col items-center gap-5 pt-32 text-muted">
+            <div className="flex gap-2" aria-hidden="true">
+              {[0, 1, 2].map(i => (
+                <span key={i} className="loading-block size-4 bg-accent" style={{ animationDelay: `${i * 120}ms` }} />
+              ))}
+            </div>
+            Loading stats
+          </div>
+        )}
+
+        {!loading && !error && playerCount === 0 && (
+          <p className="text-muted">
+            No stats found. Bind-mount the server's world stats directory at /public/stats to fill this page.
+          </p>
+        )}
+
+        {hasData && (
+          <HistoryPopoverProvider key={`${route.tab}/${route.uuid ?? ''}`}>
+            {route.tab === 'highlights' && <FeaturedBoards boards={featured} {...shared} />}
+            {route.tab === 'rankings' && (
+              <Rankings
+                categories={categories}
+                statsByCategory={statsByCategory}
+                category={route.category}
+                stat={route.stat}
+                {...shared}
+              />
+            )}
+            {route.tab === 'players' &&
+              (selectedPlayer ? (
+                <PlayerDetail player={selectedPlayer} {...shared} />
+              ) : (
+                <>
+                  {route.uuid ? <p className="mx-auto mb-6 max-w-3xl text-muted sm:px-3">That player has no stats here.</p> : null}
+                  <PlayersList {...shared} />
+                </>
+              ))}
+            {previous ? (
+              <p
+                className={`mt-14 text-sm text-muted ${route.tab === 'players' && !selectedPlayer ? 'mx-auto max-w-3xl sm:px-3' : ''}`}
+              >
+                Green numbers show the increase since {formatDateKey(previous.date)}, your last visit on an earlier day.
+              </p>
+            ) : null}
+          </HistoryPopoverProvider>
+        )}
+      </main>
+    </>
   );
 }

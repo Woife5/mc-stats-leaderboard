@@ -73,8 +73,8 @@ export default function HistoryChart({
             type="button"
             aria-pressed={range === r.id}
             onClick={() => setRange(r.id)}
-            className={`cursor-pointer rounded-full border border-border px-2 py-0.5 text-xs ${
-              range === r.id ? 'bg-accent text-[#08111f]' : 'bg-chip text-text'
+            className={`cursor-pointer px-2.5 py-1 text-xs transition-colors ${
+              range === r.id ? 'bg-accent text-bg' : 'bg-chip text-text hover:bg-border'
             }`}
           >
             {r.label}
@@ -86,14 +86,15 @@ export default function HistoryChart({
         <>
           <div className="flex gap-2">
             <svg
+              key={range}
               viewBox={`0 0 ${W} ${H}`}
               preserveAspectRatio="none"
-              className="block h-24 min-w-0 flex-1 overflow-visible"
+              className="appear block h-24 min-w-0 flex-1 overflow-visible"
               role="img"
               aria-label={`History from ${formatDateKey(chart.first)} to ${formatDateKey(chart.last)}`}
             >
-              <line x1={0} x2={W} y1={H - 0.5} y2={H - 0.5} stroke="#22304d" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-              <g className="text-green-400" fill="currentColor" fillOpacity={0.55}>
+              <line x1={0} x2={W} y1={H - 0.5} y2={H - 0.5} stroke="var(--color-border)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              <g className="text-accent" fill="currentColor" fillOpacity={0.55}>
                 {chart.bars.map(b => (
                   <rect key={b.date} x={b.x} y={b.y} width={b.w} height={b.h}>
                     <title>{`${formatDateKey(b.date)}: +${format(b.gain)}`}</title>
@@ -103,7 +104,7 @@ export default function HistoryChart({
               <polyline
                 points={chart.line}
                 fill="none"
-                className="text-accent"
+                className="text-gold"
                 stroke="currentColor"
                 strokeWidth={2}
                 strokeLinejoin="round"
@@ -111,21 +112,21 @@ export default function HistoryChart({
                 vectorEffect="non-scaling-stroke"
               />
             </svg>
-            <div className="flex flex-col justify-between text-right text-[10px] leading-tight text-muted">
+            <div className="flex flex-col justify-between text-right text-[11px] leading-tight text-muted">
               <span title="Highest total">{format(chart.max)}</span>
               <span title="Lowest total">{format(chart.min)}</span>
             </div>
           </div>
-          <div className="mt-1 flex justify-between text-[10px] text-muted">
+          <div className="mt-1 flex justify-between text-[11px] text-muted">
             <span>{formatDateKey(chart.first)}</span>
             <span>{formatDateKey(chart.last)}</span>
           </div>
-          <div className="mt-1.5 flex gap-3 text-[10px] text-muted">
+          <div className="mt-1.5 flex gap-3 text-[11px] text-muted">
             <span className="flex items-center gap-1">
-              <span className="inline-block h-2 w-2 rounded-sm bg-green-400/60" /> Daily gain
+              <span className="inline-block h-2 w-2 bg-accent/60" /> Daily gain
             </span>
             <span className="flex items-center gap-1">
-              <span className="inline-block h-0.5 w-3 rounded bg-accent" /> Total
+              <span className="inline-block h-0.5 w-3 bg-gold" /> Total
             </span>
           </div>
         </>

@@ -1,30 +1,204 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-bg: #0b1020;
-  --color-panel: #11182b;
-  --color-muted: #8ea0c2;
-  --color-text: #eef3ff;
-  --color-accent: #6ea8fe;
-  --color-border: #22304d;
-  --color-chip: #18233c;
+/* Monocraft (SIL OFL 1.1, see src/assets/fonts/Monocraft-OFL.txt), subset to Latin + symbols.
+   Drawn on a 9px grid, so use it at multiples of 9px to keep the glyphs crisp. */
+@font-face {
+  font-family: 'Monocraft';
+  src: url('./assets/fonts/Monocraft.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 
-  --font-sans: Inter, system-ui, sans-serif;
+/* The page is a grass block: a green top edge over dark soil. */
+@theme {
+  --color-bg: #1c1713;
+  --color-panel: #28211b;
+  --color-chip: #342b23;
+  --color-border: #42372d;
+  --color-text: #f4ede3;
+  --color-muted: #b5a797;
+  --color-accent: #8fce55;
+  --color-gold: #f6bd3c;
+  --color-danger: #ff8a70;
+
+  --font-sans: 'Avenir Next', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --font-pixel: 'Monocraft', ui-monospace, monospace;
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root {
   color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-gutter: stable;
 }
 
-html,
 body {
   margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  background: var(--color-bg);
+  color: var(--color-text);
 }
 
-body {
-  font-family: var(--font-sans);
-  background:
-    radial-gradient(circle at top, #18223b, transparent 45%),
-    var(--color-bg);
-  color: var(--color-text);
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-bg);
+}
+
+@layer components {
+  .grass-edge {
+    height: 12px;
+    background: var(--color-accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 3' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v2h-1zM1 0h1v3h-1zM2 0h1v1h-1zM3 0h1v2h-1zM4 0h1v2h-1zM5 0h1v3h-1zM6 0h1v2h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v2h-1zM10 0h1v3h-1zM11 0h1v3h-1zM12 0h1v1h-1zM13 0h1v2h-1zM14 0h1v1h-1zM15 0h1v2h-1z'/%3E%3C/svg%3E") 0 0 / 64px 12px repeat-x;
+  }
+
+  /* A bar made of blocks: the track is cut into squares and the fill scales behind it. */
+  .block-bar {
+    --block: 6px;
+    height: var(--block);
+    background: var(--color-chip);
+    mask: repeating-linear-gradient(90deg, #000 0 var(--block), transparent var(--block) calc(var(--block) + 2px));
+  }
+
+  .block-bar > span {
+    display: block;
+    height: 100%;
+    transform-origin: left;
+    transition: transform 500ms var(--ease-out-soft);
+    animation: grow 700ms var(--ease-out-soft) backwards;
+  }
+
+  /* Monocraft is monospaced, which makes the space between digit groups too wide. */
+  .font-pixel {
+    word-spacing: -0.25em;
+  }
+
+  .field {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    font: inherit;
+    color: var(--color-text);
+    background: var(--color-panel);
+    border: 0;
+    border-bottom: 2px solid var(--color-border);
+    border-radius: 0;
+    transition: border-color 150ms;
+  }
+
+  .field:focus {
+    border-color: var(--color-accent);
+    outline: none;
+  }
+
+  .field::placeholder {
+    color: var(--color-muted);
+  }
+
+  .thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+
+  .appear {
+    animation: appear 260ms var(--ease-out-soft) backwards;
+  }
+
+  .popover {
+    animation: pop 180ms var(--ease-out-soft) backwards;
+  }
+
+  .loading-block {
+    animation: hop 900ms ease-in-out infinite;
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+@keyframes hop {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Page changes: the header stays put, its marker slides, a clicked head flies to its new place. */
+::view-transition {
+  background: var(--color-bg);
+}
+
+::view-transition-old(root) {
+  animation: page-out 110ms ease-in both;
+}
+
+::view-transition-new(root) {
+  animation: page-in 320ms var(--ease-out-soft) 70ms both;
+}
+
+::view-transition-group(player-head),
+::view-transition-group(nav-marker) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--ease-out-soft);
+}
+
+::view-transition-group(player-head) {
+  z-index: 1;
+}
+
+::view-transition-old(player-head),
+::view-transition-new(player-head) {
+  image-rendering: pixelated;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

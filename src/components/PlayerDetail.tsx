@@ -1,88 +1,136 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { Player } from '../types';
+import { useMemo, useState } from 'react';
+import { HEAD_TRANSITION, type Navigate } from '../hooks/useHashRoute';
 import { formatCustomStat } from '../lib/format';
-import { buildSeries, getPreviousStat, type DailySnapshot, type SeriesPoint } from '../lib/history';
+import { buildSeries, getPreviousStat, type DailySnapshot } from '../lib/history';
 import { buildIncrease, describeComparison } from '../lib/increase';
-import { buildPlayerDetail } from '../lib/stats';
-import Row from './Row';
+import { buildFeaturedContext, buildPlayerDetail, FEATURED_BOARDS } from '../lib/stats';
+import type { Player } from '../types';
+import CategoryTabs from './CategoryTabs';
+import PlayerHead from './PlayerHead';
+import StatValue from './StatValue';
 
-export default function PlayerDetail({
-  player,
-  history,
-  previous,
-}: {
-  player: Player | null;
+interface PlayerDetailProps {
+  player: Player;
+  players: Player[];
   history: DailySnapshot[];
   previous: DailySnapshot | null;
-}) {
-  const detail = player ? buildPlayerDetail(player) : null;
-  const [activeCategory, setActiveCategory] = useState<string | undefined>(detail?.categories[0]?.category);
+  navigate: Navigate;
+}
 
-  useEffect(() => {
-    setActiveCategory(detail?.categories[0]?.category);
-  }, [detail?.uuid]); // eslint-disable-line react-hooks/exhaustive-deps
+export default function PlayerDetail({ player, players, history, previous, navigate }: PlayerDetailProps) {
+  const detail = useMemo(() => buildPlayerDetail(player), [player]);
+  const [activeCategory, setActiveCategory] = useState(detail.categories[0]?.category);
+  const [query, setQuery] = useState('');
 
-  const active = detail?.categories.find(c => c.category === activeCategory);
-  const uuid = player?.uuid;
+  const placings = useMemo(() => {
+    const ctx = buildFeaturedContext(players);
+    return FEATURED_BOARDS.map(def => {
+      const value = def.getValue(player.stats, ctx);
+      const rank = 1 + players.filter(p => def.getValue(p.stats, ctx) > value).length;
+      return { title: def.title, value, rank, display: def.format(value) };
+    });
+  }, [player, players]);
 
-  // Series for the active category only, keyed by stat id.
-  const seriesByStat = useMemo((): Map<string, SeriesPoint[]> => {
-    if (!uuid || !activeCategory) return new Map();
-    const stats = Object.keys(player?.stats[activeCategory] ?? {});
-    return new Map(stats.map(stat => [stat, buildSeries(history, uuid, s => s?.[activeCategory]?.[stat])]));
-  }, [history, uuid, activeCategory, player]);
-
-  if (!detail) {
-    return (
-      <section className="bg-panel/90 border border-border rounded-2xl p-4 backdrop-blur-md">
-        <h2 className="my-1 text-2xl font-semibold">Player details</h2>
-        <div className="text-muted">Select a player to inspect stats.</div>
-      </section>
-    );
-  }
+  const active = detail.categories.find(c => c.category === activeCategory);
+  const seriesByStat = useMemo(
+    () =>
+      new Map(
+        active?.topEntries.map(({ stat }) => [
+          stat,
+          buildSeries(history, player.uuid, s => s?.[active.category]?.[stat]),
+        ]),
+      ),
+    [history, player, active],
+  );
 
   const comparison = describeComparison(previous);
+  const q = query.trim().toLowerCase();
+  const entries = active?.topEntries.filter(e => e.label.toLowerCase().includes(q)) ?? [];
 
   return (
-    <section className="bg-panel/90 border border-border rounded-2xl p-4 backdrop-blur-md">
-      <h2 className="my-1 text-2xl font-semibold">{detail.name}</h2>
-      <div className="text-muted font-mono text-[0.85rem]">{detail.uuid}</div>
-      <div className="flex gap-2 flex-wrap my-3">
-        {detail.categories.map(c => (
-          <button
-            key={c.category}
-            type="button"
-            onClick={() => setActiveCategory(c.category)}
-            className={`border border-border rounded-full px-3 py-2 cursor-pointer ${
-              c.category === activeCategory ? 'bg-accent text-[#08111f]' : 'bg-chip'
-            }`}
-          >
-            {c.label}
-          </button>
+    <div>
+      <a
+        href="#players"
+        onClick={e => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          navigate({ tab: 'players' });
+        }}
+        className="group inline-flex items-center gap-2 py-2 text-muted transition-colors hover:text-accent"
+      >
+        <span aria-hidden="true" className="font-pixel transition-transform group-hover:-translate-x-1">
+          ◀
+        </span>
+        All players
+      </a>
+
+      <header className="mt-2 flex items-center gap-5 sm:gap-7">
+        <div className="shrink-0 max-sm:[&>svg]:size-20">
+          <PlayerHead uuid={player.uuid} size={128} transitionName={HEAD_TRANSITION} />
+        </div>
+        <div className="min-w-0">
+          <h2 className="font-pixel text-[27px] leading-tight break-all sm:text-[45px]">{player.name}</h2>
+          <p className="mt-1 text-lg">{formatCustomStat('minecraft:play_time', player.topMetrics.play_time)} played</p>
+          {player.name === player.uuid ? null : <p className="mt-1 truncate text-sm text-muted">{player.uuid}</p>}
+        </div>
+      </header>
+
+      <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+        {placings.map(p => (
+          <div key={p.title} className="flex flex-col border-t-2 border-border pt-3">
+            <dt className="text-sm text-muted">{p.title}</dt>
+            <dd className="mt-1 font-pixel text-lg whitespace-nowrap">{p.display}</dd>
+            <dd className={`text-sm ${p.value && p.rank === 1 ? 'text-gold' : 'text-muted'}`}>
+              {p.value ? `#${p.rank} of ${players.length}` : 'Not yet'}
+            </dd>
+          </div>
         ))}
-      </div>
-      <div>
-        {active?.topEntries.length ? (
-          active.topEntries.map(entry => {
-            const previousValue = getPreviousStat(previous, detail.uuid, active.category, entry.stat);
+      </dl>
+
+      <div className="mt-14">
+        <CategoryTabs
+          categories={detail.categories.map(c => ({ id: c.category, label: c.label }))}
+          active={activeCategory}
+          onChange={c => {
+            setActiveCategory(c);
+            setQuery('');
+          }}
+        />
+        <input
+          type="search"
+          className="field mt-5 sm:max-w-72"
+          placeholder={`Search ${active?.topEntries.length ?? 0} statistics`}
+          aria-label="Search statistics"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+        />
+        <ul key={activeCategory} className="appear mt-3 gap-x-12 md:columns-2">
+          {entries.map(entry => {
             const format = (v: number) => formatCustomStat(entry.stat, v);
             return (
-              <Row
+              <li
                 key={entry.stat}
-                name={entry.label}
-                value={entry.displayValue}
-                increase={buildIncrease(format, entry.value, previousValue, comparison)}
-                series={seriesByStat.get(entry.stat)}
-                format={format}
-              />
+                className="flex break-inside-avoid items-baseline justify-between gap-4 border-b border-border py-2.5"
+              >
+                <span className="min-w-0 break-words">{entry.label}</span>
+                <StatValue
+                  value={entry.displayValue}
+                  increase={buildIncrease(
+                    format,
+                    entry.value,
+                    getPreviousStat(previous, player.uuid, activeCategory, entry.stat),
+                    comparison,
+                  )}
+                  series={seriesByStat.get(entry.stat)}
+                  format={format}
+                  label={`${player.name}, ${entry.label.toLowerCase()}`}
+                />
+              </li>
             );
-          })
-        ) : (
-          <div className="p-[18px] border border-dashed border-border rounded-2xl text-muted">
-            No stats in this category.
-          </div>
-        )}
+          })}
+        </ul>
+        {entries.length ? null : <p className="py-3 text-muted">No statistic matches.</p>}
       </div>
-    </section>
+    </div>
   );
 }

@@ -3,7 +3,8 @@
 const fmt = new Intl.NumberFormat('de-AT');
 
 export function humanize(id: string): string {
-  return String(id).split(':').pop()!.replace(/_/g, ' ');
+  const text = String(id).split(':').pop()!.replace(/_one_cm$/, '_distance').replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function formatNumber(n: number): string {
